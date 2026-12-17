@@ -18,7 +18,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:12p
 .eyebrow{color:#f04444;font-size:10px;letter-spacing:2px;font-weight:bold}
 h1{font-size:25px;margin:8px 0}
 .muted{color:#929baa}
-.nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0}
+.nav{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:12px 0}
 button{background:#171c25;border:1px solid #303744;color:white;padding:12px 5px;border-radius:10px;cursor:pointer;font:inherit}
 button.active,.primary{background:#481d25;border-color:#f04444}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -37,6 +37,7 @@ video,.cam img{width:100%;border-radius:12px;background:#000;display:block}
 .vwrap{overflow:hidden;border-radius:12px;margin:10px 0}
 .cam{margin-top:10px}
 .cam .bar{display:flex;justify-content:space-between;align-items:center;padding:6px 2px}
+.tag{font-size:10px;color:#f04444;border:1px solid #f04444;border-radius:6px;padding:2px 6px;margin-left:8px}
 .note{font-size:11px;color:#d9a6a6;margin-top:12px}
 footer{text-align:center;color:#697382;font-size:10px;padding:20px}
 @media(min-width:550px){.grid{grid-template-columns:repeat(4,1fr)}}
@@ -60,7 +61,8 @@ footer{text-align:center;color:#697382;font-size:10px;padding:20px}
 <button class="active" onclick="show('dash',this)">&#9881;<br>Overview</button>
 <button onclick="show('voice',this)">&#127908;<br>JARVIS</button>
 <button onclick="show('god',this)">&#127757;<br>God's Eye</button>
-<button onclick="show('cams',this)">&#128247;<br>Cameras</button>
+<button onclick="show('cams',this)">&#128663;<br>Car Cams</button>
+<button onclick="show('feeds',this)">&#128249;<br>Traffic Cams</button>
 <button onclick="show('media',this)">&#9835;<br>Media</button>
 </nav>
 
@@ -85,7 +87,7 @@ footer{text-align:center;color:#697382;font-size:10px;padding:20px}
 <h1>At your service.</h1>
 <button class="mic" onclick="listen()">&#127908;</button>
 <p id="voiceStatus">JARVIS standing by.</p>
-<p class="muted">Try: "satellite", "traffic", "cameras", "media", or "system status".</p>
+<p class="muted">Try: "satellite", "traffic", "car cameras", "traffic cams", "media", or "system status".</p>
 <div id="reply"></div>
 </div>
 </section>
@@ -135,11 +137,26 @@ footer{text-align:center;color:#697382;font-size:10px;padding:20px}
 <div class="cam"><img id="ipImg" alt=""></div>
 <p class="note">For your own cameras that give an MJPEG or snapshot URL. RTSP streams do not play in a browser.</p>
 </div>
+</section>
+
+<section class="screen" id="feeds">
 <div class="panel">
 <div class="eyebrow">TRAFFIC CAMERAS</div>
-<div class="row"><input type="text" id="tcName" placeholder="Name, e.g. I-495 at Exit 40"><input type="text" id="tcUrl" placeholder="Public camera image URL"><button onclick="tcAdd()">Add</button></div>
+<h1>DOT and CCTV feeds</h1>
+<div class="row" id="flt">
+<button class="primary" onclick="flt('all',this)">All</button>
+<button onclick="flt('DOT',this)">DOT</button>
+<button onclick="flt('CCTV',this)">CCTV</button>
+<button onclick="window.open('https://511ny.org')">Open 511NY</button>
+</div>
+<div class="row">
+<select id="tcType" style="flex:0 0 100px;min-width:0"><option>DOT</option><option>CCTV</option></select>
+<input type="text" id="tcName" placeholder="Name, e.g. I-495 at Exit 40">
+<input type="text" id="tcUrl" placeholder="Camera image URL">
+<button class="primary" onclick="tcAdd()">Add</button>
+</div>
 <div id="tcList"></div>
-<p class="note">Add public image URLs from your state's DOT or 511 site. Each one refreshes every 10 seconds.</p>
+<p class="note">DOT: on a 511 or DOT camera page, press and hold the picture and copy the image address. CCTV: only add cameras you own or have permission to view. Each feed refreshes every 10 seconds.</p>
 </div>
 </section>
 
@@ -157,20 +174,21 @@ footer{text-align:center;color:#697382;font-size:10px;padding:20px}
 </div>
 </section>
 
-<footer>JARVIS TRUCK COMMAND &bull; BUILD 0.2</footer>
+<footer>JARVIS TRUCK COMMAND &bull; BUILD 0.3</footer>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-const tabs=['dash','voice','god','cams','media'];
+const tabs=['dash','voice','god','cams','feeds','media'];
 function show(id){
  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
  $(id).classList.add('active');
  document.querySelectorAll('#nav button').forEach((b,i)=>b.classList.toggle('active',tabs[i]===id));
  if(id==='god')initMap();
  if(id==='cams')listCams();
+ if(id==='feeds')tcDraw();
 }
 function clock(){$('clock').textContent=new Date().toLocaleTimeString()}
 clock();setInterval(clock,1000);
@@ -241,7 +259,7 @@ function locate(){
  },()=>msg('Location blocked. Allow location for this page in browser settings.'),{enableHighAccuracy:true});
 }
 
-/* ---------- Cameras ---------- */
+/* ---------- Car cameras ---------- */
 let stream;
 async function listCams(){
  try{
@@ -259,15 +277,20 @@ async function startCam(){
 function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('v360').srcObject=null}
 function view(){const v=$('v360');v.style.objectPosition=$('pan').value+'% 50%';v.style.transform='scale('+$('zoom').value+')'}
 function ipShow(){const u=$('ipUrl').value.trim();if(u)$('ipImg').src=u}
-let tcs=JSON.parse(ls.get('tcs')||'[]');
+
+/* ---------- Traffic cameras (DOT and CCTV) ---------- */
+let tcs=JSON.parse(ls.get('tcs')||'[]'),tcf='all';
 function bust(u){return u+(u.includes('?')?'&':'?')+'t='+Date.now()}
+function esc(x){return x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')}
+function flt(t,b){tcf=t;document.querySelectorAll('#flt button').forEach(x=>x.classList.toggle('primary',x===b));tcDraw()}
 function tcDraw(){
- $('tcList').innerHTML=tcs.map((c,i)=>'<div class="cam"><div class="bar"><b>'+c.n.replace(/</g,'&lt;')+'</b><button onclick="tcDel('+i+')">Remove</button></div><img data-u="'+c.u.replace(/"/g,'&quot;')+'" src="'+bust(c.u.replace(/"/g,'&quot;'))+'" alt="" onerror="this.alt=\'Feed unavailable\'"></div>').join('');
+ const l=tcs.map((c,i)=>({c,i})).filter(o=>tcf==='all'||(o.c.t||'DOT')===tcf);
+ $('tcList').innerHTML=l.length?l.map(o=>'<div class="cam"><div class="bar"><b>'+esc(o.c.n)+'<span class="tag">'+(o.c.t||'DOT')+'</span></b><button onclick="tcDel('+o.i+')">Remove</button></div><img data-u="'+esc(o.c.u)+'" src="'+esc(bust(o.c.u))+'" alt="" onerror="this.alt=\'Feed unavailable\'"></div>').join(''):'<p class="muted">No cameras here yet. Add one above.</p>';
 }
 function tcAdd(){
  const n=$('tcName').value.trim()||'Camera',u=$('tcUrl').value.trim();
  if(!/^https?:\/\//.test(u))return;
- tcs.push({n,u});ls.set('tcs',JSON.stringify(tcs));$('tcName').value=$('tcUrl').value='';tcDraw();
+ tcs.push({n,u,t:$('tcType').value});ls.set('tcs',JSON.stringify(tcs));$('tcName').value=$('tcUrl').value='';tcDraw();
 }
 function tcDel(i){tcs.splice(i,1);ls.set('tcs',JSON.stringify(tcs));tcDraw()}
 setInterval(()=>document.querySelectorAll('#tcList img').forEach(i=>i.src=bust(i.dataset.u)),10000);
@@ -281,10 +304,11 @@ function listen(){
  const r=new SR();$('voiceStatus').textContent='Listening...';
  r.onresult=e=>{
   const q=e.results[0][0].transcript.toLowerCase();
-  if(/satellite/.test(q)){show('god');document.querySelector('input[value=sat]').checked=true;setBase('sat');say('Satellite view.')}
+  if(/traffic cam|dot|cctv|feed/.test(q)){show('feeds');say('Opening traffic cameras.')}
+  else if(/satellite/.test(q)){show('god');document.querySelector('input[value=sat]').checked=true;setBase('sat');say('Satellite view.')}
   else if(/traffic/.test(q)){show('god');if(ls.get('tt')){$('flow').checked=true;tog('flow',true);say('Showing traffic.')}else say('Add your TomTom key first.')}
   else if(/god|map/.test(q)){show('god');say("Opening God's Eye.")}
-  else if(/camera|360/.test(q)){show('cams');say('Opening cameras.')}
+  else if(/camera|360/.test(q)){show('cams');say('Opening car cameras.')}
   else if(/media/.test(q)){show('media');say('Opening media center.')}
   else say('All systems standing by. Vehicle readings are simulated.');
  };
